@@ -1,0 +1,9 @@
+name: lnd
+version: 1.0.0
+
+sources:
+  - lnd.php
+  - data.php
+
+build-dir: build
+optimize: 2

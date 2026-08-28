@@ -1,6 +1,6 @@
-# Zig build artifacts
-.zig-cache/
-zig-cache/
-zig-out/
+# TypePHP / C++ intermediates
+build/
+dist/
 *.o
 *.obj
+*.so
