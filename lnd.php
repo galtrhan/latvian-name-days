@@ -7,14 +7,10 @@ use native_types;
 const VVC_URL = 'https://www.vvc.gov.lv/lv/latviesu-tradicionalo-kalendarvardu-saraksts';
 const CACHE_SECONDS = 30 * 86400;
 const CACHE_VERSION = 1;
-
-function month_names(): array
-{
-    return [
-        'JANVĀRIS', 'FEBRUĀRIS', 'MARTS', 'APRĪLIS', 'MAIJS', 'JŪNIJS',
-        'JŪLIJS', 'AUGUSTS', 'SEPTEMBRIS', 'OKTOBRIS', 'NOVEMBRIS', 'DECEMBRIS',
-    ];
-}
+const MONTH_NAMES = [
+    'JANVĀRIS', 'FEBRUĀRIS', 'MARTS', 'APRĪLIS', 'MAIJS', 'JŪNIJS',
+    'JŪLIJS', 'AUGUSTS', 'SEPTEMBRIS', 'OKTOBRIS', 'NOVEMBRIS', 'DECEMBRIS',
+];
 
 function eprintf(string $msg): void
 {
@@ -23,12 +19,11 @@ function eprintf(string $msg): void
 
 function apply_system_timezone(): void
 {
-    $tz = getenv('TZ');
-    if ($tz === false || $tz === '') {
-        if (is_file('/etc/timezone')) {
-            $tz = trim((string) file_get_contents('/etc/timezone'));
-        } else {
-            $tz = '';
+    $tz = getenv('TZ') ?: '';
+    if ($tz === '' && is_file('/etc/timezone')) {
+        $raw = file_get_contents('/etc/timezone');
+        if ($raw !== false) {
+            $tz = trim($raw);
         }
     }
     if ($tz !== '') {
@@ -38,11 +33,9 @@ function apply_system_timezone(): void
 
 function today_date(): array
 {
-    $t = localtime(time(), true);
     return [
-        'year' => (int) $t['tm_year'] + 1900,
-        'month' => (int) $t['tm_mon'] + 1,
-        'day' => (int) $t['tm_mday'],
+        'month' => (int) date('n'),
+        'day' => (int) date('j'),
     ];
 }
 
@@ -51,14 +44,12 @@ function parse_date(string $s): ?array
     if (strlen($s) < 10 || $s[4] !== '-' || $s[7] !== '-') {
         return null;
     }
-    $year = (int) substr($s, 0, 4);
     $month = (int) substr($s, 5, 2);
     $day = (int) substr($s, 8, 2);
     if ($month < 1 || $month > 12 || $day < 1 || $day > 31) {
         return null;
     }
     return [
-        'year' => $year,
         'month' => $month,
         'day' => $day,
     ];
@@ -89,27 +80,26 @@ function cache_path(): string
 
 function load_entries(): array
 {
-    $path = cache_path();
-    $content = @file_get_contents($path);
-    if ($content === false) {
-        return embedded_entries();
-    }
-    $parsed = json_decode($content, true);
-    if (!is_array($parsed) || !isset($parsed['cached_at']) || !isset($parsed['entries']) || !is_array($parsed['entries'])) {
-        return embedded_entries();
-    }
-    $age = time() - (int) $parsed['cached_at'];
-    if ($age < 0 || $age >= CACHE_SECONDS) {
-        return embedded_entries();
-    }
-    $entries = [];
-    foreach ($parsed['entries'] as $ce) {
-        if (!is_array($ce) || !isset($ce['m'], $ce['d'], $ce['n'])) {
-            return embedded_entries();
+    $content = @file_get_contents(cache_path());
+    if ($content !== false) {
+        $parsed = json_decode($content, true);
+        if (is_array($parsed)
+            && isset($parsed['version'], $parsed['cached_at'], $parsed['entries'])
+            && is_array($parsed['entries'])) {
+            $age = time() - (int) $parsed['cached_at'];
+            if ($age >= 0 && $age < CACHE_SECONDS) {
+                $entries = [];
+                foreach ($parsed['entries'] as $ce) {
+                    if (!is_array($ce) || !isset($ce['m'], $ce['d'], $ce['n'])) {
+                        return embedded_entries();
+                    }
+                    $entries[] = [(int) $ce['m'], (int) $ce['d'], (string) $ce['n']];
+                }
+                return $entries;
+            }
         }
-        $entries[] = [(int) $ce['m'], (int) $ce['d'], (string) $ce['n']];
     }
-    return $entries;
+    return embedded_entries();
 }
 
 function save_cache(array $entries): bool
@@ -140,7 +130,10 @@ function save_cache(array $entries): bool
 
 function parse_vvc_html(string $html): array
 {
-    $month_names = month_names();
+    $needles = [];
+    foreach (MONTH_NAMES as $name) {
+        $needles[] = '>' . $name . '</button>';
+    }
     $entries = [];
     $current_month = 0;
     $current_day = 0;
@@ -148,21 +141,16 @@ function parse_vvc_html(string $html): array
     $len = strlen($html);
     $pos = 0;
     while ($pos < $len) {
-        $matched_month = false;
         for ($i = 0; $i < 12; $i++) {
-            $search = '>' . $month_names[$i] . '</button>';
+            $search = $needles[$i];
             $slen = strlen($search);
             if ($pos + $slen <= $len && substr($html, $pos, $slen) === $search) {
                 $current_month = $i + 1;
                 $current_day = 0;
                 $in_month_section = true;
-                $matched_month = true;
                 $pos += $slen;
-                break;
+                continue 2;
             }
-        }
-        if ($matched_month) {
-            continue;
         }
         if ($in_month_section && $pos + 4 <= $len && substr($html, $pos, 4) === '<li>') {
             $pos += 4;
@@ -210,7 +198,7 @@ function main(int $argc, array $argv): void
 {
     apply_system_timezone();
     $prog = $argv[0] ?? 'lnd';
-    $custom_date = null;
+    $date = today_date();
     $do_update = false;
 
     for ($i = 1; $i < $argc; $i++) {
@@ -235,7 +223,7 @@ function main(int $argc, array $argv): void
                 eprintf("error: invalid date format '{$argv[$i]}'. Use YYYY-MM-DD\n");
                 exit(1);
             }
-            $custom_date = $parsed;
+            $date = $parsed;
             continue;
         }
         eprintf("error: unknown option '{$arg}'\n");
@@ -260,7 +248,6 @@ function main(int $argc, array $argv): void
     }
 
     $entries = load_entries();
-    $date = $custom_date ?? today_date();
     $names = lookup($entries, (int) $date['month'], (int) $date['day']);
     if ($names === null) {
         $names = "\u{2014}";

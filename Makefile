@@ -16,7 +16,6 @@ $(BINARY): lnd.php data.php project.yml
 	@mkdir -p $(OUT_DIR)
 	cd "$(TPC_HOME)" && \
 		PHP_HOME="$(PHP_HOME)" PHPX_HOME="$(PHPX_HOME)" \
-		LD_LIBRARY_PATH="$(PHP_HOME)/lib:$(PHPX_HOME)/lib:$$LD_LIBRARY_PATH" \
 		./tpc "$(CURDIR)/project.yml" $(TPC_FLAGS) -o "$(CURDIR)/$(BINARY)"
 	strip -s "$(BINARY)"
 
