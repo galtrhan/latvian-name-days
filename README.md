@@ -17,8 +17,8 @@ Set `PHP_HOME`, `PHPX_HOME`, and `LD_LIBRARY_PATH` so `tpc` and `lnd` can load `
 The Makefile defaults:
 
 ```
-TPC_HOME  = ~/typephp/tpc_v0.6.5_linux_x86_64
-PHP_HOME  = ~/.typephp
+TPC_HOME  = ~/.local/share/typephp/tpc
+PHP_HOME  = ~/.local/share/typephp/php
 PHPX_HOME = $(TPC_HOME)/vendor/swoole/phpx
 ```
 
@@ -41,8 +41,8 @@ make install
 The process still needs `libphp.so` and `libphpx.so` on the library path. Example:
 
 ```sh
-export PHP_HOME="$HOME/.typephp"
-export PHPX_HOME="$HOME/typephp/tpc_v0.6.5_linux_x86_64/vendor/swoole/phpx"
+export PHP_HOME="$HOME/.local/share/typephp/php"
+export PHPX_HOME="$HOME/.local/share/typephp/tpc/vendor/swoole/phpx"
 export LD_LIBRARY_PATH="$PHP_HOME/lib:$PHPX_HOME/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 ```
 

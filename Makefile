@@ -1,7 +1,7 @@
 .PHONY: all build install clean run
 
-TPC_HOME  ?= $(HOME)/typephp/tpc_v0.6.5_linux_x86_64
-PHP_HOME  ?= $(HOME)/.typephp
+TPC_HOME  ?= $(HOME)/.local/share/typephp/tpc
+PHP_HOME  ?= $(HOME)/.local/share/typephp/php
 PHPX_HOME ?= $(TPC_HOME)/vendor/swoole/phpx
 OUT_DIR   := dist
 BINARY    := $(OUT_DIR)/lnd
