@@ -1,36 +1,36 @@
-# Zig vs Odin vs C vs TypePHP
+# Zig vs Odin vs C vs TypePHP vs Goose
 
-This page compares the four `lnd` implementations.
+This page compares the five `lnd` implementations.
 
-| | **Zig** (`main`) | **Odin** (`odin`) | **C** (`c`) | **TypePHP** (`php`) |
-|---|---|---|---|---|
-| Branch | `main` | `odin` | `c` | `php` |
-| Build | `zig build -Doptimize=ReleaseSmall` | `make` | `make` | `make` |
-| Binary | `zig-out/bin/lnd` | `dist/lnd` | `dist/lnd` | `dist/lnd` |
-| Release ELF | ~223 KB | ~259 KB | ~47 KB | ~287 KB |
-| Runtime libs | none | none | none | `libphp.so` + `libphpx.so` (~25 MB stripped) |
-| Cache file | `~/.cache/lnd/namedays.json` | `~/.cache/lnd/namedays.csv` | `~/.cache/lnd/namedays.csv` | `~/.cache/lnd/namedays.json` |
+| | **Zig** (`main`) | **Odin** (`odin`) | **C** (`c`) | **TypePHP** (`php`) | **Goose** (`goose`) |
+|---|---|---|---|---|---|
+| Branch | `main` | `odin` | `c` | `php` | `goose` |
+| Build | `zig build -Doptimize=ReleaseSmall` | `make` | `make` | `make` | `make` |
+| Binary | `zig-out/bin/lnd` | `dist/lnd` | `dist/lnd` | `dist/lnd` | `dist/lnd` |
+| Release ELF | ~223 KB | ~259 KB | ~47 KB | ~287 KB | ~97 KB |
+| Runtime libs | none | none | none | `libphp.so` + `libphpx.so` (~25 MB stripped) | none |
+| Cache file | `~/.cache/lnd/namedays.json` | `~/.cache/lnd/namedays.csv` | `~/.cache/lnd/namedays.csv` | `~/.cache/lnd/namedays.json` | `~/.cache/lnd/namedays.csv` |
 
-The four versions use the same CLI, embedded fallback data, VVC `--update` fetch, and 30-day cache TTL.
+The five versions use the same CLI, embedded fallback data, VVC `--update` fetch, and 30-day cache TTL.
 
 ## Source size
 
 App code only (`main` + embedded data):
 
-| | Zig | Odin | C | TypePHP |
-|---|---:|---:|---:|---:|
-| Lines | 680 | 736 | 891 | 644 |
-| Words | 5,781 | 5,103 | 3,528 | 2,627 |
-| Size | 34.8 KB | 30.3 KB | 25.5 KB | 22.4 KB |
+| | Zig | Odin | C | TypePHP | Goose |
+|---|---:|---:|---:|---:|---:|
+| Lines | 680 | 736 | 891 | 644 | 723 |
+| Words | 5,781 | 5,103 | 3,528 | 2,627 | 5,207 |
+| Size | 34.8 KB | 30.3 KB | 25.5 KB | 22.4 KB | 32.7 KB |
 
 Per file:
 
 | File | Lines | Words | Size |
 |---|---:|---:|---:|
-| `src/main.zig` / `lnd.odin` / `lnd.c` / `lnd.php` | 306 / 361 / 518 / 269 | 1,071 / 1,136 / 1,743 / 846 | 9.8 KB / 8.6 KB / 11.6 KB / 7.1 KB |
-| `src/data.zig` / `data.odin` / `data.c` / `data.php` | 374 / 375 / 373 / 375 | 4,710 / 3,967 / 1,785 / 1,781 | 25.0 KB / 21.7 KB / 13.9 KB / 15.4 KB |
+| `src/main.zig` / `lnd.odin` / `lnd.c` / `lnd.php` / `lnd.goose` | 306 / 361 / 518 / 269 / 347 | 1,071 / 1,136 / 1,743 / 846 / 1,233 | 9.8 KB / 8.6 KB / 11.6 KB / 7.1 KB / 9.1 KB |
+| `src/data.zig` / `data.odin` / `data.c` / `data.php` / `data.goose` | 374 / 375 / 373 / 375 / 376 | 4,710 / 3,967 / 1,785 / 1,781 / 3,974 | 25.0 KB / 21.7 KB / 13.9 KB / 15.4 KB / 23.5 KB |
 
-Zig also includes `build.zig` (34 lines, 0.9 KB). Odin and C use a `Makefile`. TypePHP uses a `Makefile` (30 lines, 0.8 KB) plus `project.yml` (9 lines). C also includes `data.h` (17 lines).
+Zig also includes `build.zig` (34 lines, 0.9 KB). Odin, C, TypePHP, and Goose use a `Makefile`. TypePHP also has `project.yml` (9 lines). C also includes `data.h` (17 lines). Goose also includes `native.c` (69 lines) and `lnd.build` (2 lines) for `localtime_r` and `curl`.
 
 ## Binary size
 
@@ -42,8 +42,9 @@ Sizes are from Linux x86_64 with size-optimized release builds.
 | Odin `-o:size -disable-assert` + strip + `--gc-sections` | 259 KB |
 | C `-O2 -s` + `--gc-sections` | 47 KB |
 | TypePHP `-O2 --lto` + strip | 287 KB |
+| Goose `goose build` + strip | 97 KB |
 
-C is the smallest standalone ELF (~5× smaller than Zig, ~5.5× smaller than Odin, ~6× smaller than TypePHP).
+C is still the smallest standalone ELF. Goose sits between C and Zig: about 2× C, and under half of Zig or Odin.
 
 TypePHP is a different class of binary. The ELF is 287 KB, close to Zig and Odin, because it is dynamically linked. At start it loads:
 
@@ -53,22 +54,32 @@ TypePHP is a different class of binary. The ELF is 287 KB, close to Zig and Odin
 | `libphpx.so` | 1.4 MB |
 | `lnd` + both libs | 24.9 MB |
 
-Zig, Odin, and C do not need those libraries. A fair TypePHP deploy size is about 25 MB, not 287 KB.
+Zig, Odin, C, and Goose do not need those libraries. A fair TypePHP deploy size is about 25 MB, not 287 KB.
 
 ## Runtime
 
-Lookup takes about 1 ms for Zig, Odin, and C. Process startup uses most of that time.
+Process wall time on Linux x86_64. Each figure is the median of 200 runs after 20 warm-up runs. The timer wraps a full process start and exit, so most of the cost is startup, not the name table scan.
 
-TypePHP takes about 30 ms for the same lookup. The extra time is PHP embed startup, not the name table scan. Normal use is still not I/O-bound.
+Lookup for a fixed date (`lnd -d 2026-06-24`):
+
+| | Zig | Odin | C | TypePHP | Goose |
+|---|---:|---:|---:|---:|---:|
+| Median | 1.45 ms | 1.29 ms | 0.98 ms | 25.7 ms | 1.43 ms |
+| Mean | 1.45 ms | 1.29 ms | 0.99 ms | 25.5 ms | 1.36 ms |
+| Min | 1.11 ms | 0.90 ms | 0.47 ms | 11.6 ms | 0.60 ms |
+| p95 | 1.67 ms | 1.58 ms | 1.26 ms | 30.7 ms | 1.70 ms |
+| vs C (median) | 1.5× | 1.3× | 1.0× | 26× | 1.5× |
+
+Today's names (`lnd`) and help (`lnd --help`) land in the same band for each language. C is the fastest process start. Zig, Odin, and Goose cluster around 1.3–1.5 ms. TypePHP spends about 26 ms on PHP embed startup before it does any lookup.
 
 ## Differences
 
-| Topic | Zig | Odin | C | TypePHP |
-|---|---|---|---|---|
-| Cache format | JSON | Pipe-delimited CSV | Pipe-delimited CSV | JSON |
-| Date/time | `localtime_r` via libc | `libc.localtime` | `localtime_r` | PHP `localtime` after `/etc/timezone` |
-| Update fetch | `curl` via `std.process` | `curl` via `os.process_exec` | `curl` via `popen` | `curl` via `shell_exec` |
-| Fallback | Embedded `data.zig` | Embedded `data.odin` | Embedded `data.c` | Embedded `data.php` |
+| Topic | Zig | Odin | C | TypePHP | Goose |
+|---|---|---|---|---|---|
+| Cache format | JSON | Pipe-delimited CSV | Pipe-delimited CSV | JSON | Pipe-delimited CSV |
+| Date/time | `localtime_r` via libc | `libc.localtime` | `localtime_r` | PHP `localtime` after `/etc/timezone` | `localtime_r` via `native.c` |
+| Update fetch | `curl` via `std.process` | `curl` via `os.process_exec` | `curl` via `popen` | `curl` via `shell_exec` | `curl` via `system` in `native.c` |
+| Fallback | Embedded `data.zig` | Embedded `data.odin` | Embedded `data.c` | Embedded `data.php` | Embedded `data.goose` |
 
 ## Build commands
 
@@ -87,5 +98,9 @@ make
 
 # TypePHP (php branch)
 git checkout php
+make
+
+# Goose (goose branch)
+git checkout goose
 make
 ```

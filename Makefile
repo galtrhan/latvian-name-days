@@ -1,19 +1,17 @@
 .PHONY: all build install clean run
 
-CC       ?= cc
-CFLAGS   ?= -O2 -s -ffunction-sections -fdata-sections
-LDFLAGS  ?= -Wl,--gc-sections
-OUT_DIR  := dist
-BINARY   := $(OUT_DIR)/lnd
-SRCS     := lnd.c data.c
+OUT_DIR := dist
+BINARY  := $(OUT_DIR)/lnd
+SRCS    := lnd.goose data.goose native.c lnd.build
 
 all: build
 
 build: $(BINARY)
 
-$(BINARY): $(SRCS) data.h
+$(BINARY): $(SRCS)
 	@mkdir -p $(OUT_DIR)
-	$(CC) $(CFLAGS) $(SRCS) -o $(BINARY) $(LDFLAGS)
+	goose build lnd.goose -o $(BINARY)
+	strip -s $(BINARY)
 
 install: build
 	install -Dm755 $(BINARY) $(HOME)/.local/bin/lnd

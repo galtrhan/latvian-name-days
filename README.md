@@ -4,7 +4,8 @@
 
 ## Requirements
 
-- A C compiler (`cc` / gcc / clang)
+- [Goose](https://aardappel.github.io/goose/) (`goose` on `PATH`)
+- A C compiler (`cc` / gcc / clang), used by `goose build`
 - `curl` (at runtime, to fetch data from VVC)
 
 ## Build
@@ -23,14 +24,16 @@ make install
 
 ### Build flags
 
-The Makefile builds for a small binary:
+The Makefile runs:
 
 ```sh
-cc -O2 -s -ffunction-sections -fdata-sections lnd.c data.c -o dist/lnd \
-  -Wl,--gc-sections
+goose build lnd.goose -o dist/lnd
+strip -s dist/lnd
 ```
 
-Release size: about 47 KB.
+Release size: about 97 KB.
+
+`native.c` (via `lnd.build`) wraps `localtime_r` and a `curl` download for `--update`.
 
 ## Usage
 
@@ -69,7 +72,8 @@ Fields use pipe separators so name lists can contain commas.
 |---|---|
 | Zig | `main` |
 | Odin | `odin` |
-| C | `c` (this branch) |
+| C | `c` |
 | TypePHP | `php` |
+| Goose | `goose` (this branch) |
 
-See [vs.md](vs.md) for a comparison of the four versions.
+See [vs.md](vs.md) for a comparison of the five versions.
