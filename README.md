@@ -84,5 +84,6 @@ If the cache is missing, expired, or the network is unavailable, the tool uses b
 | Odin | `odin` |
 | C | `c` |
 | TypePHP | `php` (this branch) |
+| Goose | `goose` |
 
-See [vs.md](vs.md) for a comparison of the four versions.
+See [vs.md](vs.md) for a comparison of the five versions.
