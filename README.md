@@ -71,5 +71,6 @@ Fields use pipe separators so name lists can contain commas.
 | Odin | `odin` |
 | C | `c` (this branch) |
 | TypePHP | `php` |
+| Goose | `goose` |
 
-See [vs.md](vs.md) for a comparison of the four versions.
+See [vs.md](vs.md) for a comparison of the five versions.
