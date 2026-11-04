@@ -50,5 +50,6 @@ If the network is unavailable, the tool uses built-in data.
 | Odin | `odin` |
 | C | `c` |
 | TypePHP | `php` |
+| Goose | `goose` |
 
-See [vs.md](vs.md) for a comparison of the four versions.
+See [vs.md](vs.md) for a comparison of the five versions.
