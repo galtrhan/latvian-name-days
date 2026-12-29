@@ -85,5 +85,7 @@ If the cache is missing, expired, or the network is unavailable, the tool uses b
 | C | `c` |
 | TypePHP | `php` (this branch) |
 | Goose | `goose` |
+| Blood | `blood` |
+| Rust | `rust` |
 
-See [vs.md](vs.md) for a comparison of the five versions.
+See [vs.md](vs.md) for a comparison of the seven versions.
