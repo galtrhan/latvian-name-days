@@ -81,5 +81,6 @@ cached_at=1735459200
 | TypePHP | `php` |
 | Goose | `goose` |
 | Blood | `blood` (this branch) |
+| Rust | `rust` |
 
-See [vs.md](vs.md) for a comparison of the six versions.
+See [vs.md](vs.md) for a comparison of the seven versions.
