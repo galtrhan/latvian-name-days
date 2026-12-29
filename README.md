@@ -4,52 +4,82 @@
 
 ## Requirements
 
-- [Zig](https://ziglang.org/) (to build)
-- `curl` (at runtime, to fetch data from VVC)
+- [Blood](https://blood-lang.org/) 0.0.26+ (`blood` on `PATH`)
+- Clang 16+ (Blood uses it to build native code)
+- `curl` (at runtime, for `lnd --update`)
+
+On Arch Linux, the [blood-lang](https://aur.archlinux.org/packages/blood-lang) AUR package is a common install path.
 
 ## Build
 
 ```sh
-zig build
+make
 ```
 
-Binary: `zig-out/bin/lnd`
+Binary: `dist/lnd`
 
-### Minimal binary size
+Install to `~/.local/bin`:
 
 ```sh
-zig build -Doptimize=ReleaseSmall
+make install
 ```
 
-A debug build (`zig build`) is about 16 MB. A `ReleaseSmall` build is about 223 KB (about 99% smaller).
+### Build flags
+
+The Makefile runs:
+
+```sh
+blood build lnd.main -o dist/lnd
+strip -s dist/lnd
+```
+
+Release size on Linux x86_64 is about 533 KB (stripped ELF). The Blood runtime is linked into the binary.
+
+Check and test:
+
+```sh
+make check
+make test
+```
 
 ## Usage
 
 ```sh
 # Today's name days
-lnd
+dist/lnd
 
 # Specific date
-lnd -d 2026-05-22
+dist/lnd -d 2026-05-22
 
 # Refresh cached data from VVC
-lnd --update
+dist/lnd --update
 ```
 
 ## Data source
 
 The tool fetches name lists from the [VVC](https://www.vvc.gov.lv/lv/latviesu-tradicionalo-kalendarvardu-saraksts)
-(Latvian State Language Center). It stores them locally (`~/.cache/lnd/namedays.json`, 30-day TTL).
-If the network is unavailable, the tool uses built-in data.
+(Latvian State Language Center). It stores them locally as CSV (`~/.cache/lnd/namedays.csv`, 30-day TTL).
+If the cache is missing, expired, or unreadable, the tool uses built-in data.
+
+### Cache format
+
+```
+version=1
+cached_at=1735459200
+---
+1|1|Laimnesis, Solvita, Solvija
+...
+```
 
 ## Other implementations
 
 | Language | Branch |
 |---|---|
-| Zig | `main` (this branch) |
+| Zig | `main` |
 | Odin | `odin` |
 | C | `c` |
 | TypePHP | `php` |
 | Goose | `goose` |
+| Blood | `blood` (this branch) |
 
-See [vs.md](vs.md) for a comparison of the five versions.
+See [vs.md](vs.md) for a comparison of the six versions.

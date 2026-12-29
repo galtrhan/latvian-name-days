@@ -1,0 +1,331 @@
+namespace lnd
+
+const VVC_URL: str = "https://www.vvc.gov.lv/lv/latviesu-tradicionalo-kalendarvardu-saraksts"
+const CACHE_SECONDS: i64 = 30 * 86400
+const CACHE_VERSION: i64 = 1
+
+const MONTH_NAMES: [str; 12] = [
+    "JANVĀRIS", "FEBRUĀRIS", "MARTS", "APRĪLIS", "MAIJS", "JŪNIJS",
+    "JŪLIJS", "AUGUSTS", "SEPTEMBRIS", "OKTOBRIS", "NOVEMBRIS", "DECEMBRIS",
+]
+
+struct LookupDate {
+    month: u8,
+    day: u8,
+}
+
+fn today() -> LookupDate needs { std.sys.Clock } fails { std.sys.IoError } {
+    let ts = std.time.Timestamp { ns: std.time.wall_ns() }
+    let dt = std.time.local(ts)?
+    return LookupDate { month: dt.date.month, day: dt.date.day }
+}
+
+fn lookup(entries: [Entry], month: u8, day: u8) -> str {
+    for e in entries {
+        if e.month == month && e.day == day {
+            return e.names.clone()
+        }
+    }
+    return "—"
+}
+
+fn cache_path() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("XDG_CACHE_HOME") is .Some(xdg) && xdg.len() > 0 {
+        return std.path.join(xdg, "lnd/namedays.csv")
+    }
+    let home = std.Option.unwrap_or(std.sys.Env.var("HOME"), ".")
+    return std.path.join(home, ".cache/lnd/namedays.csv")
+}
+
+fn parse_cache_line(line: str, mut out: Vec<Entry>) -> bool {
+    let parts = line.split("|")
+    if parts.len() < 3 {
+        return false
+    }
+    let month = std.num.parse_u64(parts[0]) catch {
+        Malformed | std.Overflow => 0,
+    }
+    let day = std.num.parse_u64(parts[1]) catch {
+        Malformed | std.Overflow => 0,
+    }
+    if month < 1 || month > 12 || day < 1 || day > 31 {
+        return false
+    }
+    out.push(Entry {
+        month: month.to_u8(),
+        day: day.to_u8(),
+        names: parts[2].clone(),
+    })
+    return true
+}
+
+fn parse_cache(content: str, mut out: Vec<Entry>) -> (bool, i64) {
+    let cached_at: i64 = 0
+    let in_data = false
+    for line in content.lines() {
+        let trimmed = line.trim()
+        if trimmed.len() == 0 {
+            // skip
+        } else if trimmed.starts_with("cached_at=") {
+            cached_at = std.num.parse_i64(trimmed[10..]) catch {
+                Malformed | std.Overflow => cached_at,
+            }
+        } else if trimmed == "---" {
+            in_data = true
+        } else if in_data {
+            parse_cache_line(trimmed, mut out)
+        }
+    }
+    return (out.len() > 0, cached_at)
+}
+
+fn load_embedded(mut out: Vec<Entry>) {
+    fill_embedded(mut out)
+}
+
+fn load_entries() -> Vec<Entry> needs { std.sys.Env, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    let path = cache_path()
+    let content = std.sys.Fs.read_text(path) catch {
+        std.sys.IoError | Malformed => {
+            let out: Vec<Entry> = []
+            load_embedded(mut out)
+            return out
+        },
+    }
+    let cached: Vec<Entry> = []
+    let parsed = parse_cache(content, mut cached)
+    if !parsed.0 {
+        let out: Vec<Entry> = []
+        load_embedded(mut out)
+        return out
+    }
+    let cached_at = parsed.1
+    let now = std.time.wall_ns() / 1_000_000_000
+    let age = now - cached_at
+    if age >= 0 && age < CACHE_SECONDS {
+        return cached
+    }
+    let out: Vec<Entry> = []
+    load_embedded(mut out)
+    return out
+}
+
+fn save_cache(entries: [Entry]) needs { std.sys.Env, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError, std.NotFound } {
+    let path = cache_path()
+    let dir = std.path.parent(path)?
+    std.sys.Fs.make_dir_all(dir)?
+    let body = ""
+    body.push("version=")
+    std.text.push_i64(mut body, CACHE_VERSION)
+    body.push("\ncached_at=")
+    std.text.push_i64(mut body, std.time.wall_ns() / 1_000_000_000)
+    body.push("\n---\n")
+    for e in entries {
+        std.text.push_u64(mut body, e.month.to_u64())
+        body.push("|")
+        std.text.push_u64(mut body, e.day.to_u64())
+        body.push("|")
+        body.push(e.names)
+        body.push("\n")
+    }
+    std.sys.write_text(path, body)?
+}
+
+fn fetch_vvc_html() -> str needs { std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.sys.Nonzero } {
+    let script = "curl -fsSL --max-time 60 '"
+    script.push(VVC_URL)
+    script.push("'")
+    let out = std.sys.Process.run(std.sys.shell_command(script))?
+    return out.stdout
+}
+
+fn parse_vvc_html(html: str) -> Vec<Entry> {
+    let out: Vec<Entry> = []
+    let month_btns: Vec<str> = []
+    for name in MONTH_NAMES {
+        let btn = ">"
+        btn.push(name)
+        btn.push("</button>")
+        month_btns.push(btn)
+    }
+
+    let current_month: u8 = 0
+    let current_day: u8 = 0
+    let in_month_section = false
+
+    loop (pos: u64 = 0) {
+        if pos >= html.len() {
+            break
+        }
+        let matched_month = false
+        for i in 0..12 {
+            let btn = month_btns[i]
+            let end = pos + btn.len()
+            if end <= html.len() && html[pos..end] == btn {
+                current_month = (i + 1).to_u8()
+                current_day = 0
+                in_month_section = true
+                matched_month = true
+                pos = end
+                break
+            }
+        }
+        if matched_month {
+            continue(pos)
+        }
+
+        if in_month_section && pos + 4 <= html.len() && html[pos..pos + 4] == "<li>" {
+            pos += 4
+            if html[pos..].contains("</li>") {
+                let close = html[pos..].find("</li>") catch {
+                    NotFound => 0,
+                }
+                let trimmed = html[pos..pos + close].trim()
+                if trimmed.len() > 0 && trimmed != "–" && trimmed != "-" {
+                    current_day += 1
+                    out.push(Entry { month: current_month, day: current_day, names: trimmed.clone() })
+                }
+                continue(pos + close + 5)
+            } else {
+                continue(pos + 1)
+            }
+        }
+
+        continue(pos + 1)
+    }
+    return out
+}
+
+priv fn try_parse_lookup(s: str) -> Option<LookupDate> {
+    let d = std.time.parse_date(s) catch {
+        Malformed => return .None,
+    }
+    return .Some(LookupDate { month: d.month, day: d.day })
+}
+
+fn print_usage(prog: str) needs { std.sys.Stdio } {
+    let help = "Usage: "
+    help.push(prog)
+    help.push(" [OPTIONS]\nLook up Latvian name days.\n\nOptions:\n")
+    help.push("  -d YYYY-MM-DD  Look up names for a specific date\n")
+    help.push("  --update       Fetch latest name day data from VVC and cache it\n")
+    help.push("  --help         Show this help message\n\n")
+    help.push("Without arguments, shows today's name days.\n")
+    std.sys.Stdio.eprintln(help)
+}
+
+fn run() needs {
+    std.sys.Env,
+    std.sys.Fs,
+    std.sys.Process,
+    std.sys.Stdio,
+    std.sys.Clock,
+    std.os.Libc,
+} fails { std.sys.IoError, std.Malformed, std.sys.Nonzero } {
+    let argv = std.os.args()
+    let prog = "lnd"
+    let arg_start: u64 = 0
+    if argv.len() > 0 && !argv[0].starts_with("-") {
+        prog = argv[0]
+        arg_start = 1
+    }
+
+    let custom: Option<LookupDate> = .None
+    let do_update = false
+    let printed_help = false
+
+    loop (i: u64 = arg_start) {
+        if i >= argv.len() {
+            break
+        }
+        let arg = argv[i]
+        if arg == "--help" {
+            print_usage(prog)
+            printed_help = true
+            break
+        } else if arg == "--update" {
+            do_update = true
+            continue(i + 1)
+        } else if arg == "-d" {
+            if i + 1 >= argv.len() {
+                std.sys.Stdio.eprintln("error: -d requires a date argument")
+                print_usage(prog)
+                std.os.exit(1)
+            }
+            let date_str = argv[i + 1]
+            if try_parse_lookup(date_str) is .Some(parsed) {
+                custom = .Some(parsed)
+            } else {
+                let err = "error: invalid date format '"
+                err.push(date_str)
+                err.push("'. Use YYYY-MM-DD")
+                std.sys.Stdio.eprintln(err)
+                std.os.exit(1)
+            }
+            continue(i + 2)
+        } else {
+            let err = "error: unknown option '"
+            err.push(arg)
+            err.push("'")
+            std.sys.Stdio.eprintln(err)
+            print_usage(prog)
+            std.os.exit(1)
+        }
+        continue(i + 1)
+    }
+
+    if printed_help {
+        return
+    }
+
+    let entries: Vec<Entry> = []
+    if do_update {
+        std.sys.Stdio.eprintln("Fetching name day data from VVC...")
+        let html = fetch_vvc_html() catch {
+            std.sys.IoError | std.sys.Nonzero => {
+                std.sys.Stdio.eprintln("error: failed to fetch data")
+                std.os.exit(1)
+                ""
+            },
+        }
+        entries = parse_vvc_html(html)
+        save_cache(entries) catch {
+            std.sys.IoError | std.NotFound => {
+                std.sys.Stdio.eprintln("error: failed to save cache")
+                std.os.exit(1)
+            },
+        }
+        let done_msg = "Cached "
+        std.text.push_u64(mut done_msg, entries.len())
+        done_msg.push(" entries successfully.")
+        std.sys.Stdio.eprintln(done_msg)
+    } else {
+        entries = load_entries()?
+    }
+
+    let date = std.Option.unwrap_or(custom, today()?)
+    let names = lookup(entries, date.month, date.day)
+    let line = names
+    line.push("\n")
+    std.sys.Stdio.write_out(line)?
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed, std.sys.Nonzero } {
+    provide { std.sys.Host, std.os.Libc } {
+        run()?
+    }
+}
+
+test "parse_date accepts ISO dates" {
+    let d = std.time.parse_date("2026-05-22")?
+    assert d.month == 5
+    assert d.day == 22
+}
+
+test "lookup finds Jāņi" {
+    provide { std.sys.Host } {
+        let entries = load_entries()?
+        let names = lookup(entries, 6, 24)
+        assert names.contains("Jānis")
+    }
+}
